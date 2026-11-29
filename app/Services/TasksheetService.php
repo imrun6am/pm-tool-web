@@ -503,6 +503,15 @@ class TasksheetService
             $entry->feedback = $data['feedback'] ?? null;
         }
 
+        // The drawer's board release, remembered so the next edit reopens on it
+        // rather than on the day's default — "Add to board" only spots tasks
+        // already on the board within one release, so a silently changed pick
+        // recreated every card. Left alone when the key isn't submitted.
+        if (array_key_exists('board_release_id', $data)) {
+            $entry->board_release_id = filled($data['board_release_id']) ? (int) $data['board_release_id'] : null;
+            $entry->board_release_chosen = true;
+        }
+
         $entry->save();
 
         return $entry;

@@ -55,6 +55,11 @@ class TasksheetEntryResource extends JsonResource
             'is_partially_filled' => $this->isPartiallyFilled(),
             'was_filled_late' => $this->wasFilledLate(),
 
+            // The release "Add to board" last used for this row; null with
+            // `board_release_chosen` true means "No release" was picked.
+            'board_release_id' => $this->board_release_id,
+            'board_release_chosen' => (bool) $this->board_release_chosen,
+
             // Lead-only: the member's own client must never receive this.
             'feedback' => $this->when((bool) $viewer?->isLead(), fn () => $this->feedback),
 

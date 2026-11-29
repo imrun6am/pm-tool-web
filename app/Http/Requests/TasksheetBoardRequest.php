@@ -2,25 +2,17 @@
 
 namespace App\Http\Requests;
 
-use App\Models\Release;
 use App\Models\TasksheetEntry;
 use App\Services\Board\PlanToBoardService;
 use Illuminate\Contracts\Validation\Validator;
 
 /**
- * Tasksheet "Add to board": the row's own fields plus the release the plan's
- * tasks go into, if any. A chosen release must belong to the row's team and
- * still be open, and there must be a plan to split.
+ * Tasksheet "Add to board": the row's own fields, including the release the
+ * plan's tasks go into (validated by the parent), and there must be a plan to
+ * split.
  */
 class TasksheetBoardRequest extends TasksheetEntryRequest
 {
-    public function rules(): array
-    {
-        return parent::rules() + [
-            'board_release_id' => ['nullable', 'integer', 'exists:releases,id'],
-        ];
-    }
-
     public function withValidator(Validator $validator): void
     {
         parent::withValidator($validator);
@@ -28,11 +20,6 @@ class TasksheetBoardRequest extends TasksheetEntryRequest
         $validator->after(function (Validator $validator) {
             if ($validator->errors()->isNotEmpty()) {
                 return;
-            }
-
-            $release = $this->filled('board_release_id') ? Release::find($this->integer('board_release_id')) : null;
-            if ($release && ((int) $release->team_id !== $this->integer('team_id') || $release->isComplete())) {
-                $validator->errors()->add('board_release_id', 'Choose an open release of this team.');
             }
 
             if (in_array($this->input('leave_type'), TasksheetEntry::FULL_DAY_LEAVE_TYPES, true)) {

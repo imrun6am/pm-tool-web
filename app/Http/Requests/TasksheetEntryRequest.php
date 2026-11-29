@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Models\Release;
 use App\Models\TasksheetEntry;
 use App\Models\Team;
 use Illuminate\Contracts\Validation\Validator;
@@ -31,12 +32,15 @@ class TasksheetEntryRequest extends FormRequest
             'ticket_points' => ['nullable', 'integer', 'min:0'],
             'leave_type' => ['nullable', Rule::in(array_keys(TasksheetEntry::LEAVE_TYPES))],
             'feedback' => ['nullable', 'string', 'max:20000'],
+            // The drawer's "Board release" pick, kept on the row by either button.
+            'board_release_id' => ['nullable', 'integer', 'exists:releases,id'],
         ];
     }
 
     /**
      * The row's member must belong to the team — or already have an entry for
      * that team and date (former members keep their historical rows editable).
+     * A chosen board release must be an open release of the row's team.
      */
     public function withValidator(Validator $validator): void
     {
@@ -59,6 +63,11 @@ class TasksheetEntryRequest extends FormRequest
 
             if (! $isMember && ! $hasEntry) {
                 $validator->errors()->add('user_id', 'That person is not a member of this team.');
+            }
+
+            $release = $this->filled('board_release_id') ? Release::find($this->integer('board_release_id')) : null;
+            if ($release && ((int) $release->team_id !== $teamId || $release->isComplete())) {
+                $validator->errors()->add('board_release_id', 'Choose an open release of this team.');
             }
         });
     }

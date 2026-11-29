@@ -70,6 +70,8 @@ class TasksheetEntry extends Model
             'ticket_points' => 'integer',
             // Three-valued: true / false / null ("not yet marked").
             'standup_attended' => 'boolean',
+            'board_release_id' => 'integer',
+            'board_release_chosen' => 'boolean',
         ];
     }
 
@@ -221,6 +223,6 @@ class TasksheetEntry extends Model
      */
     protected function activityExtraIgnored(): array
     {
-        return ['feedback', 'team_id', 'user_id'];
+        return ['feedback', 'team_id', 'user_id', 'board_release_id', 'board_release_chosen'];
     }
 }

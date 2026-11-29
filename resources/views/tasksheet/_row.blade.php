@@ -17,15 +17,20 @@
     $fieldCount = count(TasksheetEntry::TASK_FIELDS);
     $idp = 'ts-'.$rowUser->id; // unique per row on the page
 
-    // "Add to board": the team's open releases (ordered by start), or none. Default
-    // to the one running on this day, else the next upcoming one, else the most
-    // recent, else no release.
+    // "Add to board": the team's open releases (ordered by start), or none. Reopen
+    // on the row's saved pick while that release is still open (or it was "No
+    // release"); otherwise default to the one running on this day, else the next
+    // upcoming one, else the most recent, else no release.
     $boardReleases = $boardReleases ?? collect();
-    $defaultRelease = $isOldRow
-        ? (old('board_release_id') ? (int) old('board_release_id') : null)
-        : ($boardReleases->first(fn ($r) => $day->between($r->start_date, $r->end_date))
+    $savedRelease = $entry?->board_release_chosen
+        && ($entry->board_release_id === null || $boardReleases->contains('id', $entry->board_release_id));
+    $defaultRelease = match (true) {
+        $isOldRow => old('board_release_id') ? (int) old('board_release_id') : null,
+        $savedRelease => $entry->board_release_id,
+        default => ($boardReleases->first(fn ($r) => $day->between($r->start_date, $r->end_date))
             ?? $boardReleases->first(fn ($r) => $r->start_date->gt($day))
-            ?? $boardReleases->last())?->id;
+            ?? $boardReleases->last())?->id,
+    };
 
     $attendance = ['' => ['label' => 'Working', 'hint' => 'Log the day as usual', 'icon' => 'clipboard-check']]
         + collect(TasksheetEntry::LEAVE_TYPES)->mapWithKeys(fn ($label, $val) => [$val => [

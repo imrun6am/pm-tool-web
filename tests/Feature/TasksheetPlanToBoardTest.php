@@ -307,4 +307,74 @@ class TasksheetPlanToBoardTest extends TestCase
         $this->assertSame(['Fix coupon rounding'], $this->sent['existing']);
         $this->assertSame(1, Task::whereNull('release_id')->count());
     }
+
+    public function test_drawer_reopens_on_the_release_the_plan_went_to(): void
+    {
+        $this->fakeClaude([['title' => 'Fix coupon rounding', 'description' => null]]);
+        $future = $this->release($this->team, 'Future release', [
+            'start_date' => today()->addMonth()->toDateString(), 'end_date' => today()->addMonths(2)->toDateString(),
+        ]);
+
+        $this->actingAs($this->dev)->put(route('tasksheet.entries.board'), $this->payload(['board_release_id' => $future->id]))
+            ->assertSessionHasNoErrors();
+
+        $this->actingAs($this->dev)->get(route('tasksheet.index', ['team' => $this->team->id]))
+            ->assertSee('<option value="'.$future->id.'" selected>Future release</option>', false)
+            ->assertDontSee('<option value="'.$this->release->id.'" selected>Checkout v2.5</option>', false);
+
+        // Pressing again from the reopened drawer adds nothing new.
+        $this->actingAs($this->dev)->put(route('tasksheet.entries.board'), $this->payload(['board_release_id' => $future->id]))
+            ->assertSessionHas('success', 'Tasksheet saved. Those tasks are already on the board for Devin Dev.');
+        $this->assertSame(1, Task::count());
+    }
+
+    public function test_drawer_reopens_on_no_release_when_that_was_picked(): void
+    {
+        $this->fakeClaude([['title' => 'Fix coupon rounding', 'description' => null]]);
+
+        $this->actingAs($this->dev)->put(route('tasksheet.entries.board'), $this->payload(['board_release_id' => '']))
+            ->assertSessionHasNoErrors();
+
+        $this->actingAs($this->dev)->get(route('tasksheet.index', ['team' => $this->team->id]))
+            ->assertSee('<option value="" selected>No release</option>', false)
+            ->assertDontSee('<option value="'.$this->release->id.'" selected>Checkout v2.5</option>', false);
+    }
+
+    public function test_save_row_remembers_the_board_release(): void
+    {
+        $future = $this->release($this->team, 'Future release', [
+            'start_date' => today()->addMonth()->toDateString(), 'end_date' => today()->addMonths(2)->toDateString(),
+        ]);
+
+        $this->actingAs($this->dev)->put(route('tasksheet.entries.upsert'), $this->payload(['board_release_id' => $future->id]))
+            ->assertSessionHasNoErrors();
+
+        $entry = TasksheetEntry::sole();
+        $this->assertSame($future->id, $entry->board_release_id);
+        $this->assertTrue($entry->board_release_chosen);
+        $this->assertSame(0, Task::count());
+
+        $this->actingAs($this->dev)->get(route('tasksheet.index', ['team' => $this->team->id]))
+            ->assertSee('<option value="'.$future->id.'" selected>Future release</option>', false);
+    }
+
+    public function test_a_finished_saved_release_falls_back_to_the_default(): void
+    {
+        $future = $this->release($this->team, 'Future release', [
+            'start_date' => today()->addMonth()->toDateString(), 'end_date' => today()->addMonths(2)->toDateString(),
+        ]);
+        $this->actingAs($this->dev)->put(route('tasksheet.entries.upsert'), $this->payload(['board_release_id' => $future->id]));
+        $future->update(['completed_at' => now()]);
+
+        $this->actingAs($this->dev)->get(route('tasksheet.index', ['team' => $this->team->id]))
+            ->assertSee('<option value="'.$this->release->id.'" selected>Checkout v2.5</option>', false);
+    }
+
+    public function test_save_row_rejects_another_teams_release(): void
+    {
+        $other = $this->release(Team::create(['name' => 'Other', 'color' => '#111111']), 'Elsewhere');
+
+        $this->actingAs($this->dev)->put(route('tasksheet.entries.upsert'), $this->payload(['board_release_id' => $other->id]))
+            ->assertSessionHasErrors('board_release_id');
+    }
 }
